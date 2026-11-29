@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dearstick"
+version = "0.1.0"
+description = "Read-only reference receiver for the Huawei SDongle northbound interface."
+readme = "README.md"
+license = "MIT AND CC-BY-4.0"  # MIT covers the code; CC BY 4.0 covers the README (the description) and docs/LICENSE
+license-files = ["LICENSE", "docs/LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Home Automation",
+]
+
+[project.scripts]
+dearstick = "dearstick.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

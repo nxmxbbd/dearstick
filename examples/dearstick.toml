@@ -1,0 +1,27 @@
+# Sample configuration for `dearstick serve` and `dearstick doctor`.
+# The addresses are documentation examples (RFC 5737); swap in your own.
+
+[receiver]
+listen = "0.0.0.0"
+port = 27250
+# The dongle's address, as this host sees it. `dearstick doctor` with an empty
+# list prints it and sends nothing.
+allow_from = ["192.0.2.10"]
+unit = 2
+poll_seconds = 30
+
+[login]
+# The dongle's documented account, from the vendor's security maintenance
+# guide (docs/04 4.1). The password belongs in password_file or the
+# DEARSTICK_PASSWORD environment variable, never in this file. A set
+# DEARSTICK_USER overrides user.
+user = "REPLACE-ME"
+password_file = "/etc/dearstick/password"
+
+[history]
+enabled = true
+interval_minutes = 60
+
+[output]
+# "-" sends JSON lines to standard output; a path appends to that file.
+path = "-"
