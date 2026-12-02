@@ -70,7 +70,7 @@ dearstick serve -c dearstick.toml > readings.jsonl
 
 Its full sending vocabulary: fc3 register reads, the challenge, the login, and open / read / close of the performance file. Nothing else. Each request is built inside `src/dearstick/requests.py` and, before anything goes onto the connection, checked against that set again. A connection from an address outside `allow_from` is closed before a single request goes out. The password is taken from `password_file` or from the `DEARSTICK_PASSWORD` environment variable when it is set (the variable wins) --- never from the configuration file, and never from the command line; the user name yields to `DEARSTICK_USER`. A refused login is not retried before a restart; an unanswered one is retried after 15 minutes and then increasingly rarely --- and so is one cut off by a new connection from the dongle. After a reconnect, the first login at times goes unanswered (`docs/09-open-questions.md`). A performance file that stops opening makes `serve` log in again before the next read: no established figure exists for how long a login holds on one connection.
 
-Getting the dongle to connect to the receiver, and turning off the northbound SSL setting the receiver needs off, both sit outside this repository.
+Getting the dongle to connect to the receiver, and turning off the northbound SSL setting the receiver needs off, sit outside this repository; they are the subject of the companion repository `yourssincerely` (https://github.com/nxmxbbd/yourssincerely), which holds the tool for turning that setting off and the runbook for bringing the dongle's connection to a receiver.
 
 ## Honesty notes
 

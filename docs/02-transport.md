@@ -4,7 +4,7 @@
 
 ## 2.1 Transport
 
-- The dongle opens the connection: TCP to its configured NMS address, by default the vendor's cloud, is initiated by it. When it comes to opening the connection, the NMS side only listens. `[observed]` How that address gets configured, and how a connection is brought to a receiver, sit outside this documentation.
+- The dongle opens the connection: TCP to its configured NMS address, by default the vendor's cloud, is initiated by it. When it comes to opening the connection, the NMS side only listens. `[observed]` How that address gets configured, and how a connection is brought to a receiver, sit outside this documentation --- the latter is the subject of the companion repo `yourssincerely`.
 - The northbound port on the tested unit is **27250**. `[observed]`
 - With the northbound SSL setting off, the channel is bare plaintext TCP. That SSL setting is an officially documented configuration item; TLS-mode behavior is covered by `08-tls-mode.md`. `[observed]` `[official-xref]`
 

@@ -6,7 +6,7 @@
 
 Live telemetry works with or without login (`03-modbus-plane.md`); the file protocol insists on it (`06-file-protocol.md`). What fc3 can read is not widened by a successful login. `[observed]`
 
-The account in question is the management-system account the vendor's security maintenance guide documents for the dongle (`10-references.md`); its credentials are not reproduced here. The inverter's installer account is a different one, and it goes unanswered on this plane (4.5). `[manual]` `[observed]`
+The account in question is the management-system account the vendor's security maintenance guide documents for the dongle (`10-references.md`); its credentials are not reproduced here. The inverter's installer account is a different one, and it goes unanswered on this plane (4.5). `[manual]` `[observed]` That installer account, and turning the northbound SSL setting off, are the subject of the companion repo `yourssincerely`.
 
 Units 0 and 2 both accepted a login. When the login lands on unit 0, the file commands on unit 2 become available to later requests on that TCP connection. How long the login holds there is not established (`09-open-questions.md`). A *session*, in these documents, is one TCP connection that has completed a successful login. Whether a login outlives a reconnect is not established. `[observed]`
 

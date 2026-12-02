@@ -107,7 +107,8 @@ class Doctor:
         except asyncio.TimeoutError:
             return self._fail(
                 "no connection arrived. The connection is opened by the dongle, to its configured NMS address "
-                "(docs/02 2.1); bringing that connection to this host is outside this repository."
+                "(docs/02 2.1); bringing that connection to this host is outside this repository --- "
+                "the companion repo yourssincerely covers bringing it here."
             )
         finally:
             server.close()
@@ -136,7 +137,8 @@ class Doctor:
         if head == b"\x16\x03":
             return self._fail(
                 "the connection opened with a TLS handshake: the northbound SSL setting is on. "
-                "This receiver needs that setting off (docs/02 2.1, docs/08)."
+                "This receiver needs that setting off (docs/02 2.1, docs/08); the companion repo "
+                "yourssincerely has the tool for turning it off."
             )
         self._ok("plaintext" + ("" if head else f" (nothing sent during the first {self.sniff:.0f} s)"))
         if not s.allow_from:
