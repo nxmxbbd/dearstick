@@ -61,6 +61,8 @@ Their contents are not documented here. The performance file (type `0F`, 6.5; `0
 4. Close --- after a failure too --- and set `crc` against the CRC-16/MODBUS of the bytes read. On a `03` or a mismatch, open again and reread once; if the second attempt fails too, report it.
 5. Confirm the data starts with `MB02` (`07-data-schemas.md`).
 
-A matching `crc` says the bytes arrived intact; it says nothing about whether they come from one state of the file (`09-open-questions.md`). What follows a timeout or a dropped connection is undetermined.
+A new record can fall due while a transfer is under way, between the open and the close. Such a transfer is not refused: every page, up to the last, answers to the `check` taken from the open, and so does the close. The records the transfer returns are those the file held at the open --- none is shifted, and none is from after the open. The new record comes with the next read. `[observed]` What this leaves open is in `09-open-questions.md`.
+
+A matching `crc` says the bytes read under an open arrived intact (6.3). What follows a timeout or a dropped connection is undetermined.
 
 Records being added changes the file's length; a receiver reads it from `file-length` instead of assuming one. `[observed]`

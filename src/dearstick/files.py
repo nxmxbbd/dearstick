@@ -7,8 +7,8 @@
    last page, or to MAX_READ_BYTES. No page past the last one is ever asked for.
 3. Close whenever an open succeeded, failed reads included, and set the
    close's CRC-16/MODBUS against the bytes read.
-4. After an exception 03 among the reads (the file may have changed) or a
-   CRC mismatch, open and read a second time; if that fails too, report it.
+4. After an exception 03 during the reads or a CRC mismatch, open and read
+   a second time; if that fails too, report it.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from .session import DeviceException, ProtocolError, RequestTimeout
 log = logging.getLogger("dearstick")
 
 MAX_READ_BYTES = 1 << 20  # at most the newest 1 MiB: records sit newest first
+_CHECK = slice(7, 10)  # an open reply's `check` bytes; the parser and the cleanup close share them (docs/06 6.1, 6.2)
 
 
 class HistoryReadError(Exception):
@@ -61,7 +62,7 @@ def parse_open(payload: bytes, file_type: int) -> OpenInfo:
     file_length = int.from_bytes(payload[5:9], "big")
     frame_len = payload[9]
     record_len = int.from_bytes(payload[10:14], "big")
-    return OpenInfo(file_length, frame_len, record_len, payload[7:10])
+    return OpenInfo(file_length, frame_len, record_len, payload[_CHECK])
 
 
 def parse_page(payload: bytes, file_type: int, page: int, length: int) -> bytes:
@@ -120,7 +121,7 @@ async def _transfer(conn, unit: int, records_needed, keep_going) -> bytes:
         raise OpenFailed("the open was not answered") from None
 
     data = bytearray()
-    check = opened[7:10]
+    check = opened[_CHECK]
     try:
         info = parse_open(opened, file_type)
         if info.frame_len == 0:  # the open has succeeded by this point: the failure path must still close the file
@@ -171,6 +172,11 @@ async def _transfer(conn, unit: int, records_needed, keep_going) -> bytes:
 
 async def _close_quietly(conn, unit: int, check: bytes) -> None:
     try:
-        await conn.request(requests.file_close(unit, requests.FILE_PERFORMANCE, check))
+        pdu = requests.file_close(unit, requests.FILE_PERFORMANCE, check)
+    except ValueError as exc:  # an open reply too short to hold `check`; no close can be built, so nothing goes out
+        log.info("no close was sent after a failed read: %s", exc)
+        return
+    try:
+        await conn.request(pdu)
     except Exception as exc:  # the transfer has already failed; report that, not this
         log.info("a close after a failed read did not complete: %s", exc)

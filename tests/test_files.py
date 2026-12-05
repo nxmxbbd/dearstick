@@ -3,9 +3,13 @@ import unittest
 from unittest import mock
 
 from dearstick import files, mb02
-from dearstick.session import Connection
+from dearstick.session import Connection, RequestTimeout
 
 from .sim import SimDongle
+
+# the two log lines for the close after a failed read, matched by a fragment each
+CLOSE_NOT_SENT = "no close was sent"
+CLOSE_FAILED = "did not complete"
 
 
 class ScriptedConnection:
@@ -50,8 +54,33 @@ class OpenReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sent[1].endswith((1000).to_bytes(4, "big")[2:] + bytes([246])))
 
     async def test_an_open_reply_too_short_for_check_sends_no_close(self):
-        sent = await self._open_reply_edited(lambda r: r[:9])
+        with self.assertLogs("dearstick", "INFO") as logs:
+            sent = await self._open_reply_edited(lambda r: r[:9])
         self.assertEqual([p[2] for p in sent], [0x05])
+        self.assertTrue(any(CLOSE_NOT_SENT in line for line in logs.output), logs.output)
+        self.assertFalse(any(CLOSE_FAILED in line for line in logs.output), logs.output)
+
+    async def test_an_open_reply_just_long_enough_for_check_is_closed(self):
+        sent = await self._open_reply_edited(lambda r: r[:10])
+        self.assertEqual([p[2] for p in sent], [0x05, 0x0C])
+        self.assertTrue(sent[1].endswith((1000).to_bytes(4, "big")[2:] + bytes([246])))
+
+    async def test_a_cleanup_close_left_unanswered_is_logged_as_not_completed(self):
+        conn = ScriptedConnection(frame_len=0, file_length=1000)
+        answer = conn.request
+
+        async def request(pdu: bytes) -> bytes:
+            if pdu[2] == 0x0C:
+                conn.sent.append(pdu)
+                raise RequestTimeout()
+            return await answer(pdu)
+
+        conn.request = request
+        with self.assertLogs("dearstick", "INFO") as logs, self.assertRaises(files.HistoryReadError):
+            await files.read_performance_file(conn, 2)
+        self.assertEqual([p[2] for p in conn.sent], [0x05, 0x0C])
+        self.assertTrue(any(CLOSE_FAILED in line for line in logs.output), logs.output)
+        self.assertFalse(any(CLOSE_NOT_SENT in line for line in logs.output), logs.output)
 
 
 class PageNumberTests(unittest.IsolatedAsyncioTestCase):
@@ -65,7 +94,7 @@ class PageNumberTests(unittest.IsolatedAsyncioTestCase):
 class FileReadTests(unittest.IsolatedAsyncioTestCase):
     """files.read_performance_file, against the simulator, over loopback TCP."""
 
-    async def _run(self, sim: SimDongle, timeout: float = 0.5, records_needed=None):
+    async def _run(self, sim: SimDongle, timeout: float = 0.5, records_needed=None, reads=None):
         accepted: asyncio.Queue = asyncio.Queue()
         server = await asyncio.start_server(lambda r, w: accepted.put_nowait((r, w)), "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
@@ -76,7 +105,10 @@ class FileReadTests(unittest.IsolatedAsyncioTestCase):
         conn.start()
         try:
             try:
-                result = await files.read_performance_file(conn, 2, records_needed)
+                if reads is None:
+                    result = await files.read_performance_file(conn, 2, records_needed)
+                else:
+                    result = [await files.read_performance_file(conn, 2, r) for r in reads]
             except files.HistoryReadError as exc:
                 result = exc
         finally:
@@ -114,10 +146,21 @@ class FileReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sim.pages_requested, [0])
         self.assertEqual(len(data), 246)
 
-    async def test_file_changing_mid_transfer_is_reread(self):
-        sim = SimDongle(grow_at_page=5)  # a new record shifts the file and rewrites `check`
-        data = await self._run(sim)
-        self.assertEqual(data, sim.perf)  # the grown file, taken in full on the second attempt
+    async def test_a_record_added_mid_transfer_comes_with_the_next_read(self):
+        sim = SimDongle(grow_at_page=5)  # a record is added right after page 5 is served
+        opened = sim.perf
+        result = await self._run(sim, reads=[None, None])
+        self.assertIsInstance(result, list, result)
+        data, grown = result
+        self.assertNotEqual(sim.perf, opened)  # the file did grow during the transfer
+        self.assertEqual(data, opened)  # the file as it stood at the open, with no reread
+        self.assertEqual(grown, sim.perf)
+        pages, pages_after = -(-len(opened) // 246), -(-len(sim.perf) // 246)
+        self.assertEqual(sim.pages_requested, list(range(pages)) + list(range(pages_after)))
+        self.assertNotEqual(pages, pages_after)
+        newest = mb02.decode(data).records[0].seq
+        seqs = [r.seq for r in mb02.decode(grown).records]
+        self.assertEqual(seqs[:2], [newest + 1, newest])  # the added record, on the next read
         self.assertEqual((sim.opens, sim.closes), (2, 2))
 
     async def test_long_file_is_read_up_to_the_cap(self):

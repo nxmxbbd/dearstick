@@ -86,7 +86,7 @@ class SimDongle:
         counter: int = 0x1234,
         records: int = 60,
         frame_len: int = 246,
-        grow_at_page: int | None = None,  # append one record after serving this page
+        grow_at_page: int | None = None,  # add one new record at the front (newest first) after serving this page
         login: object = "verify",  # "verify", "silent", "drop" (the connection closes), or a fixed status int
         tls: bool = False,
         announce_every: int = 4,
@@ -144,6 +144,8 @@ class SimDongle:
         self.pages_requested: list[int] = []
         self._challenge = b""
         self._open = False
+        self._opened = b""  # the file as it stood at the last open; pages and the page bound come from it (docs/06 6.5)
+        self._opened_check = b""
         self._served: list[bytes] = []
         self._writer = None
         self.connected = asyncio.Event()
@@ -165,7 +167,12 @@ class SimDongle:
         return self.file_length.to_bytes(4, "big")[2:4] + bytes([self.frame_len])
 
     def grow(self) -> None:
-        """A new record arrives: newest first, everything shifting by one record."""
+        """A new record arrives: newest first, everything shifting by one record.
+
+        A transfer already open keeps to the file as it stood at its open,
+        and its `check` stays accepted; the grown file is what the next
+        open serves (docs/06 6.5).
+        """
         self.counter += 1
         self.records += 1
         self._perf = build_mb02(self.counter, self.records)
@@ -277,6 +284,7 @@ class SimDongle:
             if self.open_refuse is not None:
                 return self._send(serial, bytes([unit, 0xC1, self.open_refuse]))
             self._open = True
+            self._opened, self._opened_check = self._perf, self.check
             self._served = []
             body = self.file_length.to_bytes(4, "big") + bytes([self.frame_len]) + self.record_len.to_bytes(4, "big")
             return self._send(serial, bytes([unit, 0x41, 0x05, 0x0A, 0x0F]) + body)
@@ -284,14 +292,14 @@ class SimDongle:
         check = p[7:10]
         if sub == 0x06:
             self.pages_requested.append(page)
-            if not self._open or (page > 0 and check != self.check) or page >= self.pages:
+            if not self._open or (page > 0 and check != self._opened_check) or page * self.frame_len >= len(self._opened):
                 return self._send(serial, bytes([unit, 0xC1, 0x03]))
             if self.early_03.get(page, 0) > 0:
                 self.early_03[page] -= 1
                 return self._send(serial, bytes([unit, 0xC1, 0x03]))
             if page == self.silent_page:
                 return
-            data = self.perf[page * self.frame_len:(page + 1) * self.frame_len]
+            data = self._opened[page * self.frame_len:(page + 1) * self.frame_len]
             self._served.append(data)  # the close CRC covers what the dongle sent, never what arrived
             sent = data
             if page == 0 and self.garble_page0 > 0:
